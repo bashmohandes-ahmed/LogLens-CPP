@@ -1,6 +1,7 @@
 #include "loglens/analyzer.hpp"
 #include "loglens/exporter.hpp"
 #include "loglens/log_parser.hpp"
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -15,6 +16,7 @@ void usage() {
         "  --contains TEXT     Keep entries whose message contains TEXT (case-insensitive)\n"
         "  --csv FILE          Export filtered entries as CSV\n"
         "  --json FILE         Export analysis as JSON\n"
+        "  --version           Show version\n"
         "  --help              Show this help\n";
 }
 }
@@ -29,9 +31,15 @@ int main(int argc, char* argv[]) {
                 std::cerr << "Missing value for " << option << '\n';
                 std::exit(2);
             }
-            return argv[++i];
+            std::string taken = argv[++i];
+            if (taken.empty()) {
+                std::cerr << "Empty value for " << option << '\n';
+                std::exit(2);
+            }
+            return taken;
         };
         if (arg == "--help" || arg == "-h") { usage(); return 0; }
+        if (arg == "--version" || arg == "-V") { std::cout << "loglens 1.0.0\n"; return 0; }
         if (arg == "--input" || arg == "-i") input = value("--input");
         else if (arg == "--level") {
             minimum = loglens::level_from_string(value("--level"));
@@ -44,8 +52,15 @@ int main(int argc, char* argv[]) {
         else if (arg == "--json") json_path = value("--json");
         else { std::cerr << "Unknown option: " << arg << '\n'; usage(); return 2; }
     }
-    (void)level_set;
     if (input.empty()) { std::cerr << "An input file is required.\n"; usage(); return 2; }
+    if (csv_path.empty() && json_path.empty() && contains.empty() && !level_set) {
+        // Plain summary run is fine; nothing extra to validate.
+    }
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(input, ec)) {
+        std::cerr << "Input is not a readable file: " << input << '\n';
+        return 1;
+    }
 
     std::ifstream file(input);
     if (!file) { std::cerr << "Cannot open input file: " << input << '\n'; return 1; }
