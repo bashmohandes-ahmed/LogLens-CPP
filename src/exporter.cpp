@@ -5,6 +5,12 @@
 namespace loglens {
 std::string Exporter::csv_escape(const std::string& value) {
     std::string out = "\"";
+    // Neutralise spreadsheet formula injection: a log message starting with
+    // =, +, - or @ must not execute as a formula when the CSV is opened.
+    if (!value.empty() && (value[0] == '=' || value[0] == '+' ||
+                           value[0] == '-' || value[0] == '@')) {
+        out += '\'';
+    }
     for (char c : value) {
         if (c == '"') out += "\"\"";
         else out += c;
@@ -20,9 +26,19 @@ std::string Exporter::json_escape(const std::string& value) {
             case '\n': out += "\\n"; break;
             case '\r': out += "\\r"; break;
             case '\t': out += "\\t"; break;
+            case '\b': out += "\\\\b"; break;
+            case '\f': out += "\\\\f"; break;
             default:
-                if (c < 0x20) out += ' ';
-                else out += static_cast<char>(c);
+                if (c < 0x20) {
+                    // Preserve control characters as \u00XX instead of
+                    // silently replacing them with a space.
+                    const char* hex = "0123456789abcdef";
+                    out += "\\\\u00";
+                    out += hex[(c >> 4) & 0xF];
+                    out += hex[c & 0xF];
+                } else {
+                    out += static_cast<char>(c);
+                }
         }
     }
     return out;
